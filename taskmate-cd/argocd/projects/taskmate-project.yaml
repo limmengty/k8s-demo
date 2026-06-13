@@ -1,0 +1,77 @@
+---
+# ============================================================
+# taskmate-cd-repo / argocd/projects/taskmate-project.yaml
+# ArgoCD AppProject — scopes what this team can deploy
+# Apply: kubectl apply -f argocd/projects/taskmate-project.yaml -n argocd
+# ============================================================
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: taskmate
+  namespace: argocd
+  labels:
+    team: backend
+spec:
+  description: "Taskmate application project"
+
+  # Allow only from our CD repo
+  sourceRepos:
+    - https://gitlab.com/devops8333701/taskmate-cd.git
+
+  # Allow deploying to taskmate namespaces only
+  destinations:
+    - namespace: "taskmate-dev"
+      server: https://kubernetes.default.svc
+    - namespace: "taskmate-staging"
+      server: https://kubernetes.default.svc
+    - namespace: "taskmate-prod"
+      server: https://kubernetes.default.svc
+
+  # Resources this project is allowed to create
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+
+  namespaceResourceWhitelist:
+    - group: "apps"
+      kind: Deployment
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: ServiceAccount
+    - group: "networking.k8s.io"
+      kind: Ingress
+    - group: "networking.k8s.io"
+      kind: NetworkPolicy
+    - group: "autoscaling"
+      kind: HorizontalPodAutoscaler
+    - group: "policy"
+      kind: PodDisruptionBudget
+
+  # Prevent deploying secrets via Git (use Sealed Secrets or ESO instead)
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: Secret
+
+  # Roles within the project
+  roles:
+    - name: developer
+      description: Can view and sync dev/staging apps
+      policies:
+        - p, proj:taskmate:developer, applications, get, taskmate/taskmate-dev, allow
+        - p, proj:taskmate:developer, applications, sync, taskmate/taskmate-dev, allow
+        - p, proj:taskmate:developer, applications, get, taskmate/taskmate-staging, allow
+        - p, proj:taskmate:developer, applications, sync, taskmate/taskmate-staging, allow
+      groups:
+        - taskmate-developers
+
+    - name: ops
+      description: Full access including prod sync
+      policies:
+        - p, proj:taskmate:ops, applications, *, taskmate/*, allow
+      groups:
+        - taskmate-ops
+
+

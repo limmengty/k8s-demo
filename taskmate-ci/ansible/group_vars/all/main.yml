@@ -1,0 +1,14 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/group_vars/all/main.yml
+# Variables shared across all environments
+# Secrets are in vault.yml (encrypted with ansible-vault)
+# ============================================================
+project_name: taskmate
+docker_registry: docker.io
+docker_image: "{{ docker_registry }}/mengty199/taskmate"
+cd_repo: "git@gitlab.com:devops8333701/taskmate-cd.git"
+
+notification:
+  telegram_token: "{{ vault_telegram_token }}"
+  telegram_chat_id: "{{ vault_telegram_chat_id }}"

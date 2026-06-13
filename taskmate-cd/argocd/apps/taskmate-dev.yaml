@@ -1,0 +1,52 @@
+---
+# ============================================================
+# taskmate-cd-repo / argocd/apps/taskmate-dev.yaml
+# ArgoCD Application — dev environment
+# Apply: kubectl apply -f argocd/apps/taskmate-dev.yaml -n argocd
+# ============================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskmate-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: taskmate
+    environment: dev
+  # Cascade delete: removing this Application also removes k8s resources
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: taskmate
+
+  source:
+    repoURL: https://gitlab.com/devops8333701/taskmate-cd.git
+    targetRevision: main
+    path: apps/taskmate/overlays/dev
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskmate-dev
+
+  syncPolicy:
+    automated:
+      prune: true          # Remove resources deleted from Git
+      selfHeal: true       # Revert manual cluster changes
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Health checks ignored for faster dev feedback
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas   # HPA manages this

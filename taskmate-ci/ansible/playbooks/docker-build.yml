@@ -1,0 +1,20 @@
+---
+- name: Build and push docker image
+  hosts: localhost
+  become: false
+
+  tasks:
+    - name: Login to docker hub
+      community.docker.docker_login:
+        username: "{{ registry_username }}"
+        password: "{{ registry_password }}"
+
+    - name: Build an image and push it to a docker hub repo
+      community.docker.docker_image:
+        build:
+          path: "{{ workspace }}/{{ project_name }}"
+        name: "{{ docker_repo_url }}"
+        repository: "{{ docker_repo_url }}:{{ version }}"
+        tag: "{{ version }}"
+        push: true
+        source: build

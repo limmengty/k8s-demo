@@ -1,0 +1,28 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/common/defaults/main.yml
+# ============================================================
+common_timezone: "Asia/Phnom_Penh"
+common_upgrade_packages: true
+common_app_user: "deploy"
+
+common_packages:
+  - curl
+  - wget
+  - vim
+  - git
+  - unzip
+  - htop
+  - ca-certificates
+  - gnupg
+  - lsb-release
+  - python3-pip
+  - python3-venv
+  - jq
+  - net-tools
+
+common_sysctl_params:
+  - { key: "net.ipv4.ip_forward", value: "1" }
+  - { key: "net.bridge.bridge-nf-call-iptables", value: "1" }
+  - { key: "vm.max_map_count", value: "262144" }
+  - { key: "fs.file-max", value: "65536" }

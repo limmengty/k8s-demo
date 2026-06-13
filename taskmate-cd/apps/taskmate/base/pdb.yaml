@@ -1,0 +1,18 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/pdb.yaml
+# PodDisruptionBudget — guarantee min availability during
+# node maintenance or rolling updates
+# ============================================================
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: taskmate-pdb
+  namespace: taskmate
+  labels:
+    app.kubernetes.io/name: taskmate
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: taskmate

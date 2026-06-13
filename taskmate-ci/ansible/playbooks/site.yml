@@ -1,0 +1,38 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/playbooks/site.yml
+# Master playbook — runs all roles per environment group
+# ============================================================
+- name: Apply common configuration to all hosts
+  hosts: all
+  become: true
+  gather_facts: true
+  tags: [common]
+  roles:
+    - role: common
+      when: inventory_hostname != 'localhost'
+
+- name: Install and configure Docker
+  hosts: all
+  become: true
+  gather_facts: true
+  tags: [docker]
+  roles:
+    - role: docker
+      when: inventory_hostname != 'localhost'
+
+# - name: Setup Jenkins controller
+#   hosts: jenkins
+#   become: true
+#   gather_facts: true
+#   tags: [jenkins]
+#   roles:
+#     - role: jenkins-setup
+
+# - name: Setup Kubernetes nodes (Deprecated for GKE Standard)
+#   hosts: k8s_masters:k8s_workers
+#   become: true
+#   gather_facts: true
+#   tags: [k8s]
+#   roles:
+#     - role: k8s-setup

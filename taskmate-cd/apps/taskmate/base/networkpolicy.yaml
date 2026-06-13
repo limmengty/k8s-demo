@@ -1,0 +1,39 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/networkpolicy.yaml
+# Restrict pod-to-pod traffic to only what is necessary
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: taskmate-netpol
+  namespace: taskmate
+  labels:
+    app.kubernetes.io/name: taskmate
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: taskmate
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow traffic from ingress-nginx only
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8000
+  egress:
+    # Allow DNS
+    - ports:
+        - port: 53
+          protocol: UDP
+    # Allow outbound to postgres
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - port: 5432

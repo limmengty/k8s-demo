@@ -1,0 +1,62 @@
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/overlays/dev/kustomization.yaml
+# Dev overlay — lower resources, debug enabled
+# ============================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+
+
+namespace: taskmate-dev
+
+resources:
+- ../../base
+
+# Image tag updated by Jenkins CI via: kustomize edit set image
+images:
+- name: taskmate
+  newName: mengty199/taskmate
+  newTag: a05922e7
+
+# Patch replicas down for dev
+
+  # Patch ConfigMap for dev values
+
+  # Patch ingress host for dev
+patches:
+- patch: |
+    - op: replace
+      path: /spec/replicas
+      value: 1
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: "100m"
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/memory
+      value: "128Mi"
+  target:
+    kind: Deployment
+    name: taskmate
+- patch: |
+    - op: replace
+      path: /data/DJANGO_DEBUG
+      value: "True"
+    - op: replace
+      path: /data/DJANGO_ALLOWED_HOSTS
+      value: "dev-taskmate.limmengty.icu"
+    - op: replace
+      path: /data/CORS_ALLOWED_ORIGINS
+      value: "https://dev-taskmate.limmengty.icu"
+  target:
+    kind: ConfigMap
+    name: taskmate-configmap
+- patch: |
+    - op: replace
+      path: /spec/rules/0/host
+      value: dev-taskmate.limmengty.icu
+    - op: replace
+      path: /spec/tls/0/hosts/0
+      value: dev-taskmate.limmengty.icu
+  target:
+    kind: Ingress
+    name: taskmate-ingress

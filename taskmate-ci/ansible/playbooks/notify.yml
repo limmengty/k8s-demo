@@ -1,0 +1,22 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/playbooks/notify.yml
+# Send Telegram notifications during pipeline stages
+# ============================================================
+- name: Send pipeline notification
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Send Telegram notification
+      community.general.telegram:
+        token: "{{ telegram_token }}"
+        api_args:
+          chat_id: "{{ telegram_chat_id }}"
+          parse_mode: "HTML"
+          text: |
+            {{ lookup('env', 'NOTIFY_MSG') }}
+          disable_web_page_preview: true
+      no_log: true

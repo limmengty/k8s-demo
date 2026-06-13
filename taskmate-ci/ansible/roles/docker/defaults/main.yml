@@ -1,0 +1,19 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/docker/defaults/main.yml
+# ============================================================
+docker_version: "24.0"
+docker_deploy_user: "deploy"
+
+docker_daemon_config:
+  log-driver: "json-file"
+  log-opts:
+    max-size: "50m"
+    max-file: "3"
+  storage-driver: "overlay2"
+  live-restore: true
+  default-ulimits:
+    nofile:
+      Name: nofile
+      Hard: 64000
+      Soft: 64000

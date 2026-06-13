@@ -1,0 +1,46 @@
+---
+# ============================================================
+# taskmate-cd-repo / argocd/apps/taskmate-staging.yaml
+# ============================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskmate-staging
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: taskmate
+    environment: staging
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: taskmate
+
+  source:
+    repoURL: https://gitlab.com/devops8333701/taskmate-cd.git
+    targetRevision: main
+    path: apps/taskmate/overlays/staging
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskmate-staging
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
+
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

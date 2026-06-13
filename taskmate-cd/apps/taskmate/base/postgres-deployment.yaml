@@ -1,0 +1,71 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/postgres-deployment.yaml
+# PostgreSQL Database Deployment
+# ============================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: taskmate
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: taskmate-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+        app.kubernetes.io/component: database
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15.16
+          imagePullPolicy: IfNotPresent
+          
+          # Use the exact ports expected by Django
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+              
+          # Connect the same secrets and configmap tasks
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: taskmate-configmap
+                  key: DB_NAME
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: taskmate-configmap
+                  key: DB_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskmate-secret
+                  key: DB_PASSWORD
+                  
+          # Set reasonable resources for a database
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+              
+          # Database storage location
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+              
+      volumes:
+        - name: postgres-data
+          emptyDir: {}  # In a real production setup, use a PersistentVolumeClaim

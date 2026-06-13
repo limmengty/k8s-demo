@@ -1,0 +1,96 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/jenkins-setup/tasks/main.yml
+# Install and configure Jenkins controller
+# ============================================================
+
+- name: Add Jenkins APT key
+  ansible.builtin.apt_key:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+    state: present
+
+- name: Add Jenkins APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+
+- name: Install Java (Jenkins dependency)
+  ansible.builtin.apt:
+    name: "openjdk-{{ jenkins_java_version }}-jdk"
+    state: present
+    update_cache: true
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: "jenkins={{ jenkins_version }}"
+    state: present
+  notify: Restart jenkins
+
+- name: Configure Jenkins Java options
+  ansible.builtin.template:
+    src: jenkins.j2
+    dest: /etc/default/jenkins
+    mode: "0644"
+  notify: Restart jenkins
+
+- name: Ensure Jenkins service is started and enabled
+  ansible.builtin.systemd:
+    name: jenkins
+    state: started
+    enabled: true
+
+- name: Wait for Jenkins to be ready
+  ansible.builtin.uri:
+    url: "http://localhost:{{ jenkins_http_port }}/login"
+    status_code: 200
+  register: jenkins_ready
+  retries: 30
+  delay: 10
+  until: jenkins_ready.status == 200
+
+- name: Install Jenkins plugins
+  community.general.jenkins_plugin:
+    name: "{{ item }}"
+    url_username: "{{ jenkins_admin_user }}"
+    url_password: "{{ jenkins_admin_password }}"
+    url: "http://localhost:{{ jenkins_http_port }}"
+    state: present
+    with_dependencies: true
+  loop: "{{ jenkins_plugins }}"
+  notify: Restart jenkins
+
+# ── Added for GKE / GitOps Pipeline Dependencies ──
+
+- name: Install kubectl (required for GKE interactions)
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/v1.30.0/bin/linux/amd64/kubectl" # Using stable 1.30
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+
+- name: Install kustomize (required for Stage 9 Update CD Repo)
+  ansible.builtin.unarchive:
+    src: "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.1/kustomize_v5.4.1_linux_amd64.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    mode: "0755"
+
+- name: Add Google Cloud APT key
+  ansible.builtin.apt_key:
+    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    keyring: /usr/share/keyrings/cloud.google.gpg
+    state: present
+
+- name: Add Google Cloud APT repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/usr/share/keyrings/cloud.google.gpg]
+      https://packages.cloud.google.com/apt cloud-sdk main
+    filename: google-cloud-sdk
+    state: present
+
+- name: Install Google Cloud CLI
+  ansible.builtin.apt:
+    name: google-cloud-cli
+    state: present
+    update_cache: true

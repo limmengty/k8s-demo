@@ -1,0 +1,20 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/service.yaml
+# ============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskmate-service
+  namespace: taskmate
+  labels:
+    app.kubernetes.io/name: taskmate
+spec:
+  selector:
+    app.kubernetes.io/name: taskmate
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

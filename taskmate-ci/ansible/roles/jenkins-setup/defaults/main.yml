@@ -1,0 +1,26 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/jenkins-setup/defaults/main.yml
+# ============================================================
+jenkins_version: "2.440.1"
+jenkins_java_version: "17"
+jenkins_http_port: 8080
+jenkins_admin_user: "admin"
+jenkins_admin_password: "{{ vault_jenkins_admin_password }}"  # Use ansible-vault
+
+jenkins_plugins:
+  - git
+  - workflow-aggregator       # Pipeline
+  - pipeline-stage-view
+  - blueocean
+  - docker-workflow
+  - kubernetes
+  - ansible
+  - credentials-binding
+  - ssh-agent
+  - telegram-notifications
+  - junit
+  - htmlpublisher
+  - timestamper
+  - build-timeout
+  - ws-cleanup

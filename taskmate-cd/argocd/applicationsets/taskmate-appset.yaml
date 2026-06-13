@@ -1,0 +1,54 @@
+---
+# ============================================================
+# taskmate-cd-repo / argocd/applicationsets/taskmate-appset.yaml
+# ApplicationSet: generates an Application per environment
+# ============================================================
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: taskmate-appset
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: dev
+            namespace: taskmate-dev
+            autoSync: "true"
+            host: dev-taskmate.limmengty.icu
+
+          - env: staging
+            namespace: taskmate-staging
+            autoSync: "true"
+            host: staging-taskmate.limmengty.icu
+
+          - env: prod
+            namespace: taskmate-prod
+            autoSync: "false"   # Manual sync for prod
+            host: prod-taskmate.limmengty.icu
+
+  template:
+    metadata:
+      name: "taskmate-{{ env }}"
+      namespace: argocd
+      labels:
+        environment: "{{ env }}"
+    spec:
+      project: taskmate
+      source:
+        repoURL: https://gitlab.com/devops8333701/taskmate-cd.git
+        targetRevision: main
+        path: "apps/taskmate/overlays/{{ env }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ namespace }}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+          - PruneLast=true
+        retry:
+          limit: 3
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m

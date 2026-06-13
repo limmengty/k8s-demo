@@ -1,0 +1,47 @@
+---
+# ============================================================
+# taskmate-cd-repo / argocd/apps/taskmate-prod.yaml
+# Production — manual sync required (no automated sync)
+# ============================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskmate-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: taskmate
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: taskmate
+
+  source:
+    repoURL: https://gitlab.com/devops8333701/taskmate-cd.git
+    targetRevision: main
+    path: apps/taskmate/overlays/prod
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskmate-prod
+
+  syncPolicy:
+    # ⚠️  PRODUCTION: No automated sync — human approval required
+    # Sync via ArgoCD UI or: argocd app sync taskmate-prod
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 2
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
+
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

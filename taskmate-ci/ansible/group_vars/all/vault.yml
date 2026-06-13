@@ -1,0 +1,15 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/group_vars/all/vault.yml
+# ENCRYPT THIS FILE: ansible-vault encrypt vault.yml
+# Never commit unencrypted secrets!
+# ============================================================
+vault_docker_registry_username: "your-dockerhub-username"
+vault_docker_registry_password: "your-dockerhub-token"
+vault_telegram_token: "your-telegram-bot-token"
+vault_telegram_chat_id: "your-chat-id"
+vault_jenkins_admin_password: "strong-password-here"
+vault_gitlab_ssh_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  # your SSH private key content
+  -----END OPENSSH PRIVATE KEY-----

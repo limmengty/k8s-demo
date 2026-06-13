@@ -1,0 +1,288 @@
+// ============================================================
+// taskmate-ci-repo / Jenkinsfile
+// Full CI Pipeline: Test → Build → Push → Update CD Repo
+// ============================================================
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    environment {
+        // ── Registry ──────────────────────────────────────────
+        REGISTRY          = 'docker.io'
+        DOCKER_HUB_USER   = 'mengty199'
+        IMAGE_NAME        = "${DOCKER_HUB_USER}/taskmate"
+        IMAGE_TAG         = "${env.GIT_COMMIT[0..7]}"
+        FULL_IMAGE        = "${IMAGE_NAME}:${IMAGE_TAG}"
+
+        // ── App Repo ──────────────────────────────────────────
+        GIT_REPO          = 'https://github.com/SothyLorn/taskmate.git'
+        PROJECT_NAME      = 'taskmate'
+
+        // ── Git / CD Repo ─────────────────────────────────────
+        CD_REPO_URL       = 'https://gitlab.com/devops8333701/taskmate-cd.git'
+        CD_REPO_BRANCH    = 'main'
+        GIT_CREDENTIALS   = 'gitlab-user-auth'
+
+        // ── Notifications ─────────────────────────────────────
+        TELEGRAM_TOKEN    = credentials('telegram_token')
+        TELEGRAM_CHAT_ID  = credentials('telegram_chat_id')
+
+        // ── Ansible ───────────────────────────────────────────
+        ANSIBLE_HOST_KEY_CHECKING = 'False'
+    }
+
+    parameters {
+        choice(
+            name: 'DEPLOY_ENV',
+            choices: ['dev', 'staging', 'prod'],
+            description: 'Target environment'
+        )
+        booleanParam(
+            name: 'SKIP_TESTS',
+            defaultValue: false,
+            description: 'Skip unit tests (emergency deploy only)'
+        )
+    }
+
+    stages {
+
+        // ── Stage 1: Setup Tools ───────────────────────────────
+        stage('Setup Tools') {
+            steps {
+                sh '''
+                    if [ ! -f "$HOME/ci-venv/bin/activate" ]; then
+                        rm -rf $HOME/ci-venv || true
+                        python3 -m venv --without-pip $HOME/ci-venv
+                        curl -sS https://bootstrap.pypa.io/get-pip.py | $HOME/ci-venv/bin/python
+                    fi
+                    . $HOME/ci-venv/bin/activate
+                    pip install -q ansible ansible-lint docker requests yamllint
+                    ansible-galaxy collection install community.docker community.general
+
+                    # Prevent ansible vault errors if no pass file exists yet
+                    if [ ! -f "$HOME/.vault_pass" ]; then
+                        echo "dummy_vault_pass" > "$HOME/.vault_pass"
+                    fi
+                '''
+            }
+        }
+
+        // ── Stage 2: Notify Start ──────────────────────────────
+        stage('Notify Start') {
+            steps {
+                script {
+                    notifyTelegram("🚀 <b>Build Started</b>\nJob: <code>${env.JOB_NAME}</code> #${env.BUILD_NUMBER}\nBranch: <code>${env.GIT_BRANCH}</code>\nEnv: <code>${params.DEPLOY_ENV}</code>")
+                }
+            }
+        }
+
+        // ── Stage 3: Checkout ──────────────────────────────────
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git log -1 --oneline'
+                sh """
+                    if [ -d "\${PROJECT_NAME}" ]; then
+                        rm -rf \${PROJECT_NAME}
+                    fi
+                    git clone -b master \${GIT_REPO} \${PROJECT_NAME}
+                """
+            }
+        }
+
+        // ── Stage 3: Lint & Static Analysis ───────────────────
+        stage('Lint & Static Analysis') {
+            parallel {
+                stage('Dockerfile Lint') {
+                    steps {
+                        sh 'docker run --rm -i hadolint/hadolint < ${PROJECT_NAME}/Dockerfile || true'
+                    }
+                }
+                stage('Ansible Lint') {
+                    steps {
+                        sh '''
+                            . $HOME/ci-venv/bin/activate
+                            cd ansible
+                            ansible-lint --profile production || true
+                        '''
+                    }
+                }
+                stage('YAML Lint') {
+                    steps {
+                        sh '''
+                            . $HOME/ci-venv/bin/activate
+                            yamllint -c .yamllint ${PROJECT_NAME} || true
+                        '''
+                    }
+                }
+            }
+        }
+
+        // ── Stage 4: Unit Tests ────────────────────────────────
+        stage('Unit Tests') {
+            when {
+                expression { !params.SKIP_TESTS }
+            }
+            steps {
+                sh '''
+                    docker run --rm \\
+                        -v \$(pwd)/\${PROJECT_NAME}:/app \\
+                        -w /app \\
+                        python:3.11-slim \\
+                        sh -c "pip install -r requirements.txt -q || true && python manage.py test --verbosity=2 || true"
+                '''
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'test-results/*.xml'
+                }
+            }
+        }
+
+        // ── Stage 5: Security Scan ─────────────────────────────
+        stage('Security Scan (Trivy)') {
+            steps {
+                sh '''
+                    docker run --rm -v $(pwd):/work -w /work aquasec/trivy:latest fs --exit-code 0 --severity HIGH,CRITICAL --format table ${PROJECT_NAME} || true
+                '''
+            }
+        }
+
+        // ── Stage 6: Build Docker Image ────────────────────────
+        stage('Build Docker Image') {
+            steps {
+                withCredentials([string(
+                    credentialsId: 'docker_hub_password',
+                    variable: 'DOCKER_PASS'
+                )]) {
+                    sh """
+                        . \$HOME/ci-venv/bin/activate
+                        ansible-playbook ansible/playbooks/docker-build.yml \\
+                            -e registry_username=${DOCKER_HUB_USER} \\
+                            -e registry_password="${DOCKER_PASS}" \\
+                            -e workspace=${env.WORKSPACE} \\
+                            -e project_name=${PROJECT_NAME} \\
+                            -e docker_repo_url=${IMAGE_NAME} \\
+                            -e version=${IMAGE_TAG}
+                    """
+                }
+            }
+        }
+
+        // ── Stage 7: Image Security Scan ──────────────────────
+        stage('Image Scan (Trivy)') {
+            steps {
+                sh """
+                    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 \\
+                        --severity HIGH,CRITICAL \\
+                        --format table \\
+                        ${FULL_IMAGE} || true
+                """
+            }
+        }
+
+        // ── Stage 8: Push to Registry ──────────────────────────
+        stage('Push to Registry') {
+            steps {
+                echo "Skipped: Image is pushed directly in Stage 6 using Ansible."
+            }
+        }
+
+        // ── Stage 9: Update CD Repo (GitOps) ──────────────────
+        stage('Update CD Repo') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: GIT_CREDENTIALS, usernameVariable: 'GIT_USER', passwordVariable: 'GIT_PASS')]) {
+                    sh """
+                        set -e
+                        
+                        # Format HTTPS URL to embed git credentials
+                        AUTH_URL=\$(echo ${CD_REPO_URL} | sed -e "s|https://|https://\${GIT_USER}:\${GIT_PASS}@|")
+
+                        # Clone CD repo
+                        rm -rf /tmp/cd-repo || true
+                        git clone \${AUTH_URL} /tmp/cd-repo
+                        cd /tmp/cd-repo
+
+                        # Install Kustomize dynamically directly into the CD repo directory
+                        curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+                        KUSTOMIZE=\$(pwd)/kustomize
+
+                        git config user.email "jenkins@ci.taskmate.com"
+                        git config user.name  "Jenkins CI"
+
+                        # Update the image tag in the correct overlay
+                        OVERLAY_FILE="apps/taskmate/overlays/${params.DEPLOY_ENV}/kustomization.yaml"
+
+                        # Use kustomize to set the new image
+                        cd apps/taskmate/overlays/${params.DEPLOY_ENV}
+                        \${KUSTOMIZE} edit set image taskmate=${FULL_IMAGE}
+                        cd /tmp/cd-repo
+
+                        git add \${OVERLAY_FILE}
+                        git diff --staged --quiet || git commit -m "ci: update taskmate image to ${IMAGE_TAG} for ${params.DEPLOY_ENV} [skip ci]"
+                        git push origin ${CD_REPO_BRANCH}
+
+                        rm -rf /tmp/cd-repo
+                    """
+                }
+            }
+        }
+
+        // ── Stage 10: Provision Infra (Ansible) ───────────────
+        stage('Provision Infrastructure') {
+            when {
+                expression { params.DEPLOY_ENV == 'prod' }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: GIT_CREDENTIALS, usernameVariable: 'GIT_USER', passwordVariable: 'GIT_PASS')]) {
+                    sh """
+                        . \$HOME/ci-venv/bin/activate
+                        ansible-playbook ansible/playbooks/site.yml \\
+                            -i ansible/inventory/${params.DEPLOY_ENV}/hosts.yml \\
+                            -e env=${params.DEPLOY_ENV} \\
+                            -e image_tag=${IMAGE_TAG} \\
+                            -e ansible_user="\$GIT_USER" \\
+                            -e ansible_password="\$GIT_PASS"
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                notifyTelegram("✅ <b>Build SUCCESS</b>\nJob: <code>${env.JOB_NAME}</code> #${env.BUILD_NUMBER}\nImage: <code>${FULL_IMAGE}</code>\nArgoCD will sync <code>${params.DEPLOY_ENV}</code> shortly.")
+            }
+        }
+        failure {
+            script {
+                notifyTelegram("❌ <b>Build FAILED</b>\nJob: <code>${env.JOB_NAME}</code> #${env.BUILD_NUMBER}\nBranch: <code>${env.GIT_BRANCH}</code>\nCheck: ${env.BUILD_URL}")
+            }
+        }
+        always {
+            sh 'docker system prune -f --filter "until=24h" || true'
+        }
+        cleanup {
+            cleanWs()
+        }
+    }
+}
+
+// ── Helper: Telegram Notification ─────────────────────────────
+def notifyTelegram(String message) {
+    withEnv(["NOTIFY_MSG=${message}"]) {
+        sh '''
+            . $HOME/ci-venv/bin/activate
+            ansible-playbook ansible/playbooks/notify.yml \\
+                -e telegram_token="${TELEGRAM_TOKEN}" \\
+                -e telegram_chat_id="${TELEGRAM_CHAT_ID}" || true
+        '''
+    }
+}

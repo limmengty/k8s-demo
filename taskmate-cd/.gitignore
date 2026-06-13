@@ -1,0 +1,15 @@
+# ============================================================
+# taskmate-cd-repo / .gitignore
+# ============================================================
+# Never commit raw secrets — use Sealed Secrets or ESO
+*secret*.yaml
+!*secret*-sealed.yaml
+
+# Kustomize build output
+/out/
+/build/
+
+# IDE
+.idea/
+.vscode/
+*.swp

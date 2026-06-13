@@ -1,0 +1,11 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/namespace.yaml
+# ============================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskmate
+  labels:
+    app.kubernetes.io/name: taskmate
+    managed-by: argocd

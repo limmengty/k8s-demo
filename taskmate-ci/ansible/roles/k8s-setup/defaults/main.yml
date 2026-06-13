@@ -1,0 +1,7 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/k8s-setup/defaults/main.yml
+# ============================================================
+k8s_version: "1.29.0"
+argocd_version: "2.10.1"
+kustomize_version: "5.3.0"

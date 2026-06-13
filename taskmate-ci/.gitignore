@@ -1,0 +1,21 @@
+# ============================================================
+# taskmate-ci-repo / .gitignore
+# ============================================================
+*.retry
+*.pyc
+__pycache__/
+.env
+.vault_pass
+*.pem
+*.key
+/tmp/
+/dist/
+*.log
+
+# Ansible
+ansible/group_vars/all/vault.yml  # encrypted separately
+
+# IDE
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,9 @@
+---
+# ============================================================
+# taskmate-ci-repo / ansible/roles/k8s-setup/handlers/main.yml
+# ============================================================
+- name: Restart kubelet
+  ansible.builtin.systemd:
+    name: kubelet
+    state: restarted
+    daemon_reload: true

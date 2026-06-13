@@ -1,0 +1,27 @@
+---
+# ============================================================
+# taskmate-cd-repo / apps/taskmate/base/postgres-service.yaml
+# PostgreSQL Internal Networking Service
+# ============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: taskmate
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/component: database
+spec:
+  # Route traffic to the Postgres deployment
+  selector:
+    app.kubernetes.io/name: postgres
+  
+  # Standard Postgres Port 5432
+  ports:
+    - name: postgres
+      protocol: TCP
+      port: 5432
+      targetPort: 5432
+      
+  # Database services should not be exposed externally
+  type: ClusterIP
